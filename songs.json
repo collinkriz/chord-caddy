@@ -237,5 +237,22 @@
       ]
     }
   ],
-  "deleted": {}
+  "deleted": {},
+  "chords": [
+    {
+      "id": "smxqr9j9654ij",
+      "name": "G/B",
+      "frets": [
+        null,
+        2,
+        null,
+        null,
+        3,
+        3
+      ],
+      "base": 1,
+      "updated": 1797463342266
+    }
+  ],
+  "chordsDeleted": {}
 }
