@@ -240,6 +240,20 @@
   "deleted": {},
   "chords": [
     {
+      "id": "smxqr9yuakvl1",
+      "name": "Cadd9",
+      "frets": [
+        null,
+        3,
+        2,
+        null,
+        3,
+        3
+      ],
+      "base": 1,
+      "updated": 1797463362465
+    },
+    {
       "id": "smxqr9j9654ij",
       "name": "G/B",
       "frets": [
