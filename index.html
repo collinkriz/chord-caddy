@@ -289,6 +289,42 @@ button.kind{border:1px solid var(--edge); border-radius:5px; min-height:40px; pa
   border:1px solid var(--edge); border-radius:5px; background:var(--case-2)}
 .hint{margin:0 0 1.1rem; font-size:.84rem; color:var(--nickel)}
 
+/* ---- Find > Frets: tap the shape, get the name ---- */
+.fbwrap{display:flex; align-items:stretch; gap:.5rem; margin:0 0 .5rem; max-width:24rem}
+.fbnav{display:flex; flex-direction:column; justify-content:space-between; gap:.4rem}
+.fbnav button{flex:1; min-width:44px; min-height:44px; border:1px solid var(--edge);
+  border-radius:5px; background:var(--raise); color:var(--brass); font-size:1.15rem}
+.fbnav button:disabled{color:var(--faint); opacity:.5}
+.fb{flex:1; display:grid; grid-template-columns:1.6rem repeat(6,1fr)}
+.fb .lab{display:flex; align-items:center; justify-content:flex-end; padding-right:.35rem;
+  font-size:.78rem; color:var(--nickel); font-variant-numeric:tabular-nums}
+.fb .top{min-height:40px; font-size:1rem; color:var(--nickel); display:flex;
+  align-items:center; justify-content:center}
+.fb .top.open{color:var(--bone)}
+.fb .top.on{color:var(--faint)}
+.fb .str{font-size:.72rem; color:var(--faint); text-align:center; padding-top:.2rem}
+.fb .cell{position:relative; min-height:48px; display:flex; align-items:center;
+  justify-content:center; border-bottom:1px solid var(--edge)}
+.fb .cell::before{content:""; position:absolute; left:50%; top:0; bottom:0; width:1.3px;
+  background:var(--nickel); opacity:.6; transform:translateX(-50%)}
+.fb .cell.r1{border-top:4px solid var(--nut, var(--bone))}
+.fb .cell.r1.up{border-top:1px solid var(--edge)}
+.fb .cell .dot{position:relative; width:2.1rem; height:2.1rem; border-radius:50%;
+  background:var(--bone); color:var(--case-2); display:flex; align-items:center;
+  justify-content:center; font-family:"Barlow Condensed",Barlow,sans-serif;
+  font-weight:600; font-size:.9rem}
+.fb .cell .dot.root{background:var(--brass)}
+.fb .cell:focus-visible{outline:2px solid var(--brass); outline-offset:-2px}
+.fbread{font-family:"Barlow Condensed",Barlow,sans-serif; font-size:1.05rem;
+  letter-spacing:.12em; color:var(--dim); margin:0 0 1rem}
+.idname{font-family:"Barlow Condensed",Barlow,sans-serif; font-size:2.6rem; font-weight:600;
+  line-height:1; color:var(--bone); margin:.2rem 0 .25rem}
+.idname em{font-style:normal; color:var(--brass)}
+.idlabel{font-size:.92rem; color:var(--nickel); margin:0 0 .7rem}
+.idalt{display:flex; flex-wrap:wrap; gap:.4rem; margin:.4rem 0 .9rem}
+.idalt span{border:1px solid var(--edge); border-radius:4px; padding:.3rem .6rem;
+  font-family:"Barlow Condensed",Barlow,sans-serif; font-size:1.05rem; color:var(--dim)}
+
 .result{border-top:1px solid var(--edge); padding:.7rem 0; background:var(--case-2)}
 .result:last-of-type{border-bottom:1px solid var(--edge)}
 .rhead{display:block; width:100%; text-align:left; padding:.1rem 0}
@@ -1269,7 +1305,8 @@ const S={
   chords:{root:9, chord:'major', mode:'full', count:4, posIdx:0, maxFret:15, set:null, sticky:false, flat:null},
   scales:{root:9, scale:'minor pentatonic', maxFret:15, degrees:false, flat:null},
   keys:  {root:9, scale:'major', tab:'chords', sevenths:false, flat:null},
-  find:  {mode:'chords', chords:[], notes:[], root:0, flat:null},
+  find:  {mode:'chords', chords:[], notes:[], root:0, flat:null,
+          frets:[null,null,null,null,null,null], base:1},
   songs: {list:[], openId:null, editing:false, addTo:null, root:0, flat:null, deleted:{},
           tsel:null, scaleOpen:false, scalePick:1, tabFull:null}
 };
@@ -1284,7 +1321,7 @@ const SECTIONS=[['chords','Chords'],['scales','Scales'],['keys','Keys'],['find',
    on boot. That is true whether the file arrived via a git push, a drag
    onto Netlify, or anything else -- no build step required. The baked
    time below is only a fallback for when the header is missing. */
-const BUILT='2026-11-19T20:19:02Z';
+const BUILT='2026-12-16T23:16:45Z';
 let deployed=null;
 
 function stampText(){
@@ -1692,6 +1729,22 @@ function render(){
     const c=f.chords[i];
     c.type=QCYCLE[(QCYCLE.indexOf(c.type)+1)%QCYCLE.length];
   })));
+  qa('[data-fstr]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
+    const f=S.find, i=+b.dataset.fstr;
+    f.frets[i] = f.frets[i]===null ? 0 : null;
+  })));
+  qa('[data-fset]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
+    const f=S.find, [i,fr]=b.dataset.fset.split(',').map(Number);
+    f.frets[i] = f.frets[i]===fr ? null : fr;
+  })));
+  qa('[data-fbase]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
+    const f=S.find; f.base=Math.max(1,Math.min(SHAPE_TOP-4,f.base+(+b.dataset.fbase)));
+  })));
+  qa('[data-gochord]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
+    const [r,t]=b.dataset.gochord.split('|');
+    Object.assign(S.chords,{root:+r, chord:t, mode:'full', sticky:true, posIdx:0, flat:[3,8,10].includes(+r)});
+    S.section='chords';
+  })));
   qa('[data-fdel]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
     const f=S.find, i=+b.dataset.fdel;
     (f.mode==='chords'?f.chords:f.notes).splice(i,1);
@@ -1921,7 +1974,7 @@ function renderProg(){
   bindPills();
 }
 
-const FIND_SEG=[['chords','Chords','find chords'],['notes','Notes','find notes']];
+const FIND_SEG=[['chords','Chords','find chords'],['notes','Notes','find notes'],['shape','Frets','find shape']];
 const QCYCLE=['major','minor','7','m7','maj7','sus4','sus2','dim','m7b5','aug'];
 const fname=c=>(c.flat?FLAT:SHARP)[c.root]+(CHORDS[c.type]?CHORDS[c.type].sym:'');
 const pname=n=>(n.flat?FLAT:SHARP)[n.pc];
@@ -1939,6 +1992,7 @@ function keyName(r, key){
 
 function renderFind(){
   const f=S.find;
+  if(f.mode==='shape'){ renderShape(); return; }
   const isCh=f.mode==='chords';
   const picked=isCh?f.chords:f.notes;
 
@@ -2022,6 +2076,164 @@ function renderFind(){
         seven different modes. If you know the chords, that tab gets you a much
         sharper answer.</p>`;
   }
+  stage.innerHTML=h;
+}
+
+/* ==================================================================
+   FIND > FRETS  -- tap the shape you're holding, get its name
+   ================================================================== */
+const SHAPE_TOP=20;
+// Spelling for a chord name with no key around it: the way charts write them.
+const ROOTNAME=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+// Extra names this page can recognise. Kept out of CHORDS so the other
+// sections don't suddenly start offering voicings for them.
+const ID_EXTRA={
+  '6/9':{ivs:[0,4,7,9,14],sym:'6/9',label:'six-nine'},
+  'm6/9':{ivs:[0,3,7,9,14],sym:'m6/9',label:'minor six-nine'},
+  'add11':{ivs:[0,4,7,17],sym:'add11',label:'add11'},
+  'madd11':{ivs:[0,3,7,17],sym:'madd11',label:'minor add11'},
+  'm11':{ivs:[0,3,7,10,14,17],sym:'m11',label:'minor 11th'},
+  '7sus2':{ivs:[0,2,7,10],sym:'7sus2',label:'7sus2'},
+  'maj7sharp11':{ivs:[0,4,7,11,18],sym:'maj7#11',label:'major 7 sharp 11'},
+  '7sharp11':{ivs:[0,4,7,10,18],sym:'7#11',label:'7 sharp 11'},
+  '7b5':{ivs:[0,4,6,10],sym:'7b5',label:'7 flat 5'},
+  '7sharp5':{ivs:[0,4,8,10],sym:'7#5',label:'7 sharp 5'},
+  'maj13':{ivs:[0,4,11,14,21],sym:'maj13',label:'major 13th'},
+  'm13':{ivs:[0,3,10,14,21],sym:'m13',label:'minor 13th'}
+};
+const ID_TYPES=Object.assign({},CHORDS,ID_EXTRA);
+const INV_NAME={3:'1st inversion',4:'1st inversion',6:'2nd inversion',7:'2nd inversion',8:'2nd inversion',
+                9:'3rd inversion',10:'3rd inversion',11:'3rd inversion'};
+
+/* Every name the notes could carry, best first. Rules a player would use:
+   every note you play must belong to the chord; the 5th can go missing
+   (it usually does); in 11ths and 13ths the 9th can too. A root in the
+   bass beats a slash chord, and simpler beats fancier. */
+function nameShape(frets){
+  const played=[];
+  frets.forEach((f,i)=>{ if(f!==null) played.push({i,f,p:pc(TUNING[i]+f)}); });
+  if(!played.length) return {played, pcs:[], cands:[]};
+  const pcs=[...new Set(played.map(x=>x.p))];
+  const bass=played[0].p;
+  const cands=[];
+  const tryAll=(allowExtra)=>{
+    for(const r of pcs) for(const [key,t] of Object.entries(ID_TYPES)){
+      const rel=t.ivs.map(i=>i%12), tset=new Set(rel);
+      const extras=pcs.filter(p=>!tset.has(pc(p-r)));
+      if(extras.length>(allowExtra?1:0)) continue;
+      if(allowExtra && !extras.length) continue;
+      const missing=rel.filter(d=>!pcs.includes(pc(r+d)));
+      const ext=t.ivs.some(i=>i>=17);
+      const ok=missing.every(d=>d===7 || (d===2 && ext));
+      if(!ok) continue;
+      if(missing.includes(7) && /sus/.test(key)) continue;   // a sus with no 5th is just an interval
+      if(rel.length-missing.length<2) continue;
+      if(missing.length>(rel.length>=6?2:1)) continue;            // too much left to the imagination
+      if(allowExtra && rel.length-missing.length<3) continue;    // "power chord plus a wrong note" isn't a name
+      let score=missing.length*3 + (r===bass?0:4) + t.ivs.length*0.5 + (ID_EXTRA[key]?0.4:0);
+      if(allowExtra) score+=10;
+      cands.push({root:r,key,t,missing,extra:extras[0],slash:r!==bass?bass:null,score});
+    }
+  };
+  tryAll(false);
+  if(!cands.length) tryAll(true);
+  cands.sort((a,b)=>a.score-b.score);
+  // one entry per printed name
+  const seen=new Set(), out=[];
+  for(const c of cands){
+    c.name=shapeName(c);
+    if(seen.has(c.name)) continue;
+    seen.add(c.name); out.push(c);
+  }
+  return {played, pcs, bass, cands:out};
+}
+function shapeName(c, html){
+  const sym=c.t.sym, root=ROOTNAME[c.root];
+  let s = html ? `${root}<em>${sym}</em>` : root+sym;
+  if(c.extra!==undefined) s += (html?'<em>':'')+' + '+ROOTNAME[c.extra]+(html?'</em>':'');
+  if(c.slash!==null) s += (html?'<em>':'')+'/'+ROOTNAME[c.slash]+(html?'</em>':'');
+  return s;
+}
+// Degree of a note inside a chord, using 9/11/13 where the chord does.
+function shapeDegree(c, p){
+  const d=pc(p-c.root);
+  if(c.extra!==undefined && p===c.extra) return 'add';
+  for(const big of c.t.ivs) if(big>12 && big%12===d) return String({13:'b9',14:'9',15:'#9',17:'11',18:'#11',21:'13'}[big]||DEG[d]);
+  if(d===6 && c.t.ivs.includes(6)) return 'b5';
+  if(d===8 && c.t.ivs.includes(8)) return '#5';
+  if(d===9 && c.t.ivs.includes(9) && c.key.startsWith('dim')) return 'bb7';
+  return DEG[d];
+}
+
+function renderShape(){
+  const f=S.find, base=f.base, res=nameShape(f.frets);
+  const best=res.cands[0];
+  let h=`<p class="kicker">work backwards from what you played</p>
+         <h1 class="title">Name that <em>chord</em></h1>`;
+  h+=seg(FIND_SEG, 'shape');
+  h+=`<p class="sub">Tap where your fingers are. Tap above the nut to switch a string between open and muted.</p>`;
+
+  // ---- the tappable neck ----
+  h+=`<div class="fbwrap"><div class="fb">`;
+  h+=`<span></span>`;
+  f.frets.forEach((fr,i)=>{
+    const cls=fr===null?'':(fr===0?' open':' on');
+    const mark=fr===null?'\u00D7':(fr===0?'o':'');
+    h+=`<button class="top${cls}" data-fstr="${i}" aria-label="${STRINGS[i]} string ${fr===null?'muted':fr===0?'open':'fretted'}">${mark}</button>`;
+  });
+  for(let r=0;r<5;r++){
+    const fret=base+r;
+    h+=`<span class="lab">${fret}</span>`;
+    for(let i=0;i<6;i++){
+      const on=f.frets[i]===fret, p=pc(TUNING[i]+fret);
+      const isRoot=best && p===best.root;
+      h+=`<button class="cell${r===0?' r1':''}${r===0&&base>1?' up':''}" data-fset="${i},${fret}"
+            aria-label="${STRINGS[i]} string fret ${fret}">${on?`<span class="dot${isRoot?' root':''}">${ROOTNAME[p]}</span>`:''}</button>`;
+    }
+  }
+  h+=`<span></span>`;
+  STRINGS.forEach(sn=>{ h+=`<span class="str">${sn}</span>`; });
+  h+=`</div><div class="fbnav">
+        <button data-fbase="-1" aria-label="Move up the neck toward the nut"${base<=1?' disabled':''}>\u25B2</button>
+        <button data-fbase="1" aria-label="Move down the neck toward the body"${base>=SHAPE_TOP-4?' disabled':''}>\u25BC</button>
+      </div></div>`;
+  h+=`<p class="fbread">${f.frets.map(x=>x===null?'x':x).join(' ')}</p>`;
+
+  // ---- the answer ----
+  if(!res.played.length){
+    h+=`<div class="empty">Nothing yet. Every string starts muted — tap the frets you’re holding,
+        and tap the <b>×</b> over any string you let ring open.</div>`;
+  } else if(res.pcs.length===1){
+    h+=`<div class="empty">That’s just <b>${ROOTNAME[res.pcs[0]]}</b>${res.played.length>1?' in different octaves':''}.
+        Add another note to make a chord.</div>`;
+  } else if(!best){
+    h+=`<div class="empty">No standard name for that one. The notes are
+        <b>${res.pcs.map(p=>ROOTNAME[p]).join(' ')}</b>. Check for a stray finger or a string that should be muted.</div>`;
+  } else {
+    const label=[best.t.label];
+    if(best.slash!==null) label.push(INV_NAME[pc(best.slash-best.root)]||ROOTNAME[best.slash]+' in the bass');
+    if(best.missing.includes(7)) label.push('no 5th');
+    if(best.missing.includes(2)) label.push('no 9th');
+    if(best.extra!==undefined) label.push(ROOTNAME[best.extra]+' on top doesn’t fit a standard name');
+    h+=`<div class="idname">${shapeName(best,true)}</div>
+        <p class="idlabel">${label.join(' \u00B7 ')}</p>`;
+    h+=`<div class="rns">`;
+    for(const x of res.played)
+      h+=`<span class="rnpair"><b>${ROOTNAME[x.p]}</b><i>${STRINGS[x.i]} \u00B7 ${shapeDegree(best,x.p)}</i></span>`;
+    h+=`</div>`;
+    const alts=res.cands.slice(1,5);
+    if(alts.length){
+      h+=`<h3 class="setname">Also could be <span>same notes, different job</span></h3><div class="idalt">`;
+      for(const a of alts) h+=`<span>${a.name}</span>`;
+      h+=`</div>`;
+    }
+    if(CHORDS[best.key] && best.extra===undefined)
+      h+=`<p class="note"><button class="linky" data-gochord="${best.root}|${best.key}">See every ${ROOTNAME[best.root]}${best.t.sym} shape</button></p>`;
+    h+=`<p class="note">The name depends on the bass note — the same notes over a different
+        bass become a different chord, which is why the alternates are worth a look.
+        In a song, the bass player gets a vote too.</p>`;
+  }
+  h+=`<p><button class="fclear" data-cmd="clear">Clear</button></p>`;
   stage.innerHTML=h;
 }
 
@@ -2504,7 +2716,7 @@ const CHIPSETS={
   scale:[['Whole neck','whole neck'],['Up to fret 19','up to fret 19']],
   key:[['Sevenths','sevenths'],['Triads','triads in key']],
   prog:[['Sevenths','sevenths'],['Triads','triads in key']],
-  find:[['Chords','find chords'],['Notes','find notes'],['Clear','clear']],
+  find:[['Chords','find chords'],['Notes','find notes'],['Frets','find shape'],['Clear','clear']],
   songs:[['New song','new song']]
 };
 /* The Songs chips depend on where you are: nothing about starting or
@@ -2540,7 +2752,9 @@ function command(text){
   if(/^\s*(go to |show )?(find|identif\w*|what key)\s*$/.test(t)){ S.section='find'; return; }
   if(/\bfind chords?\b/.test(t)){ S.section='find'; S.find.mode='chords'; return; }
   if(/\bfind notes?\b/.test(t)){ S.section='find'; S.find.mode='notes'; return; }
-  if(/^\s*clear\s*$/.test(t)){ S.find.chords=[]; S.find.notes=[]; S.section='find'; return; }
+  if(/\b(find shape|name (that |this |a |my )?chord|chord builder|what chord)\b/.test(t)){ S.section='find'; S.find.mode='shape'; return; }
+  if(/^\s*clear\s*$/.test(t)){ S.find.chords=[]; S.find.notes=[];
+    S.find.frets=[null,null,null,null,null,null]; S.find.base=1; S.section='find'; return; }
   if(/^\s*(go to |show )?(songs?|library)\s*$/.test(t)){ S.section='songs'; return; }
   if(/\bnew song\b/.test(t)){ const g=newSong(); S.songs.list.unshift(g);
     S.songs.openId=g.id; S.songs.editing=true; S.section='songs'; saveSongs(); return; }
