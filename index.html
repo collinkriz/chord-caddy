@@ -1340,7 +1340,7 @@ const SECTIONS=[['chords','Chords'],['scales','Scales'],['keys','Keys'],['find',
    on boot. That is true whether the file arrived via a git push, a drag
    onto Netlify, or anything else -- no build step required. The baked
    time below is only a fallback for when the header is missing. */
-const BUILT='2026-12-16T23:24:24Z';
+const BUILT='2026-12-16T23:26:39Z';
 let deployed=null;
 
 function stampText(){
@@ -1902,7 +1902,7 @@ function render(){
     S.keys.flat=null; S.keys.tab='chords'; S.section='keys';
   })));
   buildTabs();
-  if(S.section==='songs') bindPills();
+  bindPills();   // after the footer is appended, or the taps get dropped
   renderChips();
   backBtn.disabled = hist.length===0;
 }
@@ -2003,7 +2003,6 @@ function renderKey(){
   h+=`<p class="note">Say <code>sevenths</code> to stack another third on each chord,
       or <code>${nn(c.root)} mixolydian</code> to see the same key in another mode.</p>`;
   stage.innerHTML=h;
-  bindPills();
 }
 
 // A bVII is a flat, so name it Bb even in a sharp key. The numeral already
@@ -2053,7 +2052,6 @@ function renderProg(){
   h+=`<p class="note">Gold means the chord sits outside the key. That is the point of it —
       it is the note your ear does not expect that makes the change land.</p>`;
   stage.innerHTML=h;
-  bindPills();
 }
 
 const FIND_SEG=[['chords','Chords','find chords'],['notes','Notes','find notes'],['shape','Frets','find shape']];
