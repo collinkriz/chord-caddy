@@ -334,7 +334,11 @@ button.kind{border:1px solid var(--edge); border-radius:5px; min-height:40px; pa
   font-weight:600; color:var(--bone); margin-top:.2rem}
 .mycard i{display:block; font-style:normal; font-size:.78rem; letter-spacing:.08em; color:var(--nickel)}
 .myhead{margin-top:1.6rem}
-.mycard .x{display:block; margin:.3rem auto 0; min-width:44px; min-height:40px; padding:0 .8rem;
+.mybtns{display:flex; justify-content:center; gap:.3rem; margin-top:.3rem}
+.mycard .addk{min-height:40px; padding:0 .8rem; border:1px solid var(--brass); border-radius:5px;
+  color:var(--brass); font-size:.86rem}
+.fclear:disabled{opacity:.45}
+.mycard .x{display:block; margin:0; min-width:44px; min-height:40px; padding:0 .8rem;
   color:var(--faint); font-size:.82rem}
 .idalt{display:flex; flex-wrap:wrap; gap:.4rem; margin:.4rem 0 .9rem}
 .idalt span{border:1px solid var(--edge); border-radius:4px; padding:.3rem .6rem;
@@ -1336,7 +1340,7 @@ const SECTIONS=[['chords','Chords'],['scales','Scales'],['keys','Keys'],['find',
    on boot. That is true whether the file arrived via a git push, a drag
    onto Netlify, or anything else -- no build step required. The baked
    time below is only a fallback for when the header is missing. */
-const BUILT='2026-12-16T23:21:16Z';
+const BUILT='2026-12-16T23:24:24Z';
 let deployed=null;
 
 function stampText(){
@@ -1720,9 +1724,16 @@ function seg(options, active, cmdAttr){
     `<button data-cmd="${cmd}" aria-pressed="${val===active}">${label}</button>`).join('')+'</div>';
 }
 
+let lastView=null, jumpTop=false;
 function render(){
   const c=cur();
   setSpelling(c);
+  // On the Frets page you tap things further down (add to key, saved chords);
+  // jumping back to the top after every tap would be maddening.
+  const view=S.section==='find'?'find-'+S.find.mode:S.section;
+  const keepScroll = view==='find-shape' && lastView===view && !jumpTop;
+  const was=stage.scrollTop;
+  lastView=view; jumpTop=false;
   stage.scrollTop=0;
   if(S.section==='chords') { overlayHTML=''; { overlayHTML=''; { overlayHTML=''; { overlayHTML=''; (c.mode==='triad'?renderTriad:renderChord)(); } } } }
   else if(S.section==='scales'){ overlayHTML=''; renderScale(); }
@@ -1732,6 +1743,7 @@ function render(){
   // Append the footer BEFORE anything is bound: assigning innerHTML replaces
   // every child node, which would silently drop the listeners below.
   stage.innerHTML += buildFooter();
+  if(keepScroll) stage.scrollTop=was;
   overlay.innerHTML = overlayHTML; overlayHTML='';
   if(S.section==='songs') bindSongInputs();
   if(S.songs.tabFull){
@@ -1759,7 +1771,7 @@ function render(){
   qa('[data-fcyc]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
     const f=S.find, i=+b.dataset.fcyc;
     if(f.mode!=='chords') { f.notes.splice(i,1); return; }
-    const c=f.chords[i];
+    const c=f.chords[i]; delete c.label;
     c.type=QCYCLE[(QCYCLE.indexOf(c.type)+1)%QCYCLE.length];
   })));
   qa('[data-fstr]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
@@ -1792,7 +1804,7 @@ function render(){
     const c=MY.list.find(x=>x.id===b.dataset.myload); if(!c) return;
     S.find.frets=c.frets.slice();
     const fr=c.frets.filter(x=>x) ; S.find.base=c.base||(fr.length?Math.max(1,Math.min(...fr)):1);
-    stage.scrollTop=0;
+    jumpTop=true;
   })));
   qa('[data-mydel]').forEach(b=>b.addEventListener('click',()=>{
     const c=MY.list.find(x=>x.id===b.dataset.mydel); if(!c) return;
@@ -1802,6 +1814,14 @@ function render(){
     saveMine(); render();
     if(typeof fetch==='function') syncNow(true);
   }));
+  qa('[data-fkadd]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
+    const e=progEntry(S.find.frets); if(e) S.find.chords.push(e);
+  })));
+  qa('[data-mykey]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
+    const c=MY.list.find(x=>x.id===b.dataset.mykey); if(!c) return;
+    const e=progEntry(c.frets, c.name); if(e) S.find.chords.push(e);
+  })));
+  qa('[data-fkclear]').forEach(b=>b.addEventListener('click',()=>commit(()=>{ S.find.chords=[]; })));
   qa('[data-gochord]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
     const [r,t]=b.dataset.gochord.split('|');
     Object.assign(S.chords,{root:+r, chord:t, mode:'full', sticky:true, posIdx:0, flat:[3,8,10].includes(+r)});
@@ -1809,7 +1829,7 @@ function render(){
   })));
   qa('[data-fdel]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
     const f=S.find, i=+b.dataset.fdel;
-    (f.mode==='chords'?f.chords:f.notes).splice(i,1);
+    (f.mode==='notes'?f.notes:f.chords).splice(i,1);
   })));
   const sg=S.songs;
   const bind=(sel,fn)=>qa(sel).forEach(b=>b.addEventListener('click',()=>commit(()=>fn(b))));
@@ -2038,7 +2058,7 @@ function renderProg(){
 
 const FIND_SEG=[['chords','Chords','find chords'],['notes','Notes','find notes'],['shape','Frets','find shape']];
 const QCYCLE=['major','minor','7','m7','maj7','sus4','sus2','dim','m7b5','aug'];
-const fname=c=>(c.flat?FLAT:SHARP)[c.root]+(CHORDS[c.type]?CHORDS[c.type].sym:'');
+const fname=c=>c.label||((c.flat?FLAT:SHARP)[c.root]+(CHORDS[c.type]?CHORDS[c.type].sym:''));
 const pname=n=>(n.flat?FLAT:SHARP)[n.pc];
 // Major keys lean flat (Eb, Ab, Bb), minor keys lean sharp (C#m, F#m, G#m).
 // Nobody writes Gb minor.
@@ -2242,10 +2262,52 @@ function myChordsHTML(){
           <button class="load" data-myload="${c.id}" aria-label="Load ${esc(c.name)}">
             ${chordSVG(v, best?best.root:-1)}
             <b>${esc(c.name)}</b><i>${c.frets.map(x=>x===null?'x':x).join(' ')}</i></button>
-          <button class="x" data-mydel="${c.id}" aria-label="Delete ${esc(c.name)}">Delete</button>
+          <div class="mybtns"><button class="addk" data-mykey="${c.id}">+ Key</button>
+          <button class="x" data-mydel="${c.id}" aria-label="Delete ${esc(c.name)}">Delete</button></div>
         </div>`;
   }
   return h+`</div>`;
+}
+
+/* For working out the key, colour notes don't matter: Cadd9 does the job of
+   a C, G/B the job of a G. Reduce to the triad or 7th the key would use. */
+const KEYFORM={'major':'major','minor':'minor','5':'major','sus2':'major','sus4':'major',
+  'aug':'aug','dim':'dim','dim7':'dim','7':'7','maj7':'maj7','m7':'m7','mMaj7':'minor',
+  'm7b5':'m7b5','6':'major','m6':'minor','7sus4':'7','add9':'major','madd9':'minor',
+  '9':'7','maj9':'maj7','m9':'m7','11':'7','13':'7','7b9':'7','7sharp9':'7',
+  '6/9':'major','m6/9':'minor','add11':'major','madd11':'minor','m11':'m7','7sus2':'7',
+  'maj7sharp11':'maj7','7sharp11':'7','7b5':'7','7sharp5':'7','maj13':'maj7','m13':'m7'};
+function progEntry(frets, label){
+  const best=nameShape(frets).cands[0];
+  if(!best || best.extra!==undefined) return null;
+  return {root:best.root, type:KEYFORM[best.key]||'major', flat:[3,8,10].includes(best.root),
+          label:label||best.name};
+}
+function keyBoxHTML(){
+  const list=S.find.chords;
+  let h=`<h3 class="setname myhead">Find the key <span>${list.length?'from the chords you added':'add chords to see the key'}</span></h3>`;
+  if(!list.length)
+    return h+`<p class="note">Tap <b>+ Add to key</b> on a shape, or <b>+ Key</b> on a saved chord.
+              Add them in the order you play them.</p>`;
+  h+=`<div class="sel">`;
+  list.forEach((x,i)=>{
+    const label=fname(x);
+    h+=`<span class="fchip"><button data-fdel="${i}">${esc(label)}</button>`+
+       `<button class="x" data-fdel="${i}" aria-label="Remove ${esc(label)}">\u00D7</button></span>`;
+  });
+  h+=`<button class="fclear" data-fkclear>Clear</button></div>`;
+  const tops=topDistinct(analyzeChords(list),2);
+  tops.forEach((r,n)=>{
+    h+=`<div class="result"><button class="rhead" data-goroot="${r.root}" data-goscale="${r.key}">
+          <b>${n?'Or ':''}${keyName(r.root,r.key)} ${SCALES[r.key].label}</b>
+          <i>${r.inKey} of ${list.length} chords belong to it</i></button><div class="rns">`;
+    r.roles.forEach((x,i)=>{
+      h+=`<span class="rnpair${x.fit==='in'?'':' out'}"><b>${esc(fname(list[i]))}</b><i>${x.rn}</i></span>`;
+    });
+    h+=`</div></div>`;
+  });
+  h+=`<p class="note">Tap a key to see all its chords. <button class="linky" data-cmd="find chords">More detail</button></p>`;
+  return h;
 }
 
 function renderShape(){
@@ -2283,6 +2345,7 @@ function renderShape(){
   h+=`<p class="fbread">${f.frets.map(x=>x===null?'x':x).join(' ')}</p>`;
   const flash=MY.justSaved; MY.justSaved=null;
   h+=`<div class="fbacts"><button class="savebtn" data-fsave${res.played.length?'':' disabled'}>Save chord</button>
+      <button class="fclear" data-fkadd${res.cands[0]&&res.cands[0].extra===undefined?'':' disabled'}>+ Add to key</button>
       <button class="fclear" data-cmd="clear">Clear</button>
       ${flash?`<span class="savedmsg">Saved “${esc(flash)}”</span>`:''}</div>`;
 
@@ -2320,6 +2383,7 @@ function renderShape(){
         bass become a different chord, which is why the alternates are worth a look.
         In a song, the bass player gets a vote too.</p>`;
   }
+  h+=keyBoxHTML();
   h+=myChordsHTML();
   stage.innerHTML=h;
 }
