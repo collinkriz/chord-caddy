@@ -45,15 +45,16 @@ exports.handler = async (event) => {
   try {
     if (event.httpMethod === 'GET') {
       const r = await fetch(`${url}?ref=${encodeURIComponent(cfg.branch)}`, { headers: headers(cfg.token) });
-      if (r.status === 404) return reply(200, { songs: [], deleted: {}, sha: null });
+      if (r.status === 404) return reply(200, { songs: [], deleted: {}, chords: [], chordsDeleted: {}, sha: null });
       if (!r.ok) return reply(r.status, { error: 'github_read_failed', status: r.status });
       const j = await r.json();
-      let parsed = { songs: [], deleted: {} };
+      let parsed = { songs: [], deleted: {}, chords: [], chordsDeleted: {} };
       try {
         const text = Buffer.from(j.content || '', 'base64').toString('utf8');
         const v = JSON.parse(text);
         if (Array.isArray(v)) parsed = { songs: v, deleted: {} };
-        else parsed = { songs: v.songs || [], deleted: v.deleted || {} };
+        else parsed = { songs: v.songs || [], deleted: v.deleted || {},
+                        chords: v.chords || [], chordsDeleted: v.chordsDeleted || {} };
       } catch (e) { /* unreadable file: treat as empty, never clobber below */ }
       return reply(200, { ...parsed, sha: j.sha });
     }
@@ -61,8 +62,21 @@ exports.handler = async (event) => {
     if (event.httpMethod === 'PUT' || event.httpMethod === 'POST') {
       const body = JSON.parse(event.body || '{}');
       if (!Array.isArray(body.songs)) return reply(400, { error: 'bad_payload' });
+      // Saved chords ride along in the same file. An older copy of the app
+      // that doesn't know about them must not wipe them, so keep what's there.
+      let chords = body.chords, chordsDeleted = body.chordsDeleted;
+      if (!Array.isArray(chords)) {
+        try {
+          const cur = await fetch(`${url}?ref=${encodeURIComponent(cfg.branch)}`, { headers: headers(cfg.token) });
+          if (cur.ok) {
+            const v = JSON.parse(Buffer.from((await cur.json()).content || '', 'base64').toString('utf8'));
+            chords = v.chords; chordsDeleted = v.chordsDeleted;
+          }
+        } catch (e) { /* nothing to keep */ }
+      }
       const content = Buffer.from(
-        JSON.stringify({ songs: body.songs, deleted: body.deleted || {} }, null, 2)
+        JSON.stringify({ songs: body.songs, deleted: body.deleted || {},
+                         chords: chords || [], chordsDeleted: chordsDeleted || {} }, null, 2)
       ).toString('base64');
       const payload = {
         message: body.message || `songs: ${body.songs.length} saved`,

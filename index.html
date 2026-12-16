@@ -321,6 +321,21 @@ button.kind{border:1px solid var(--edge); border-radius:5px; min-height:40px; pa
   line-height:1; color:var(--bone); margin:.2rem 0 .25rem}
 .idname em{font-style:normal; color:var(--brass)}
 .idlabel{font-size:.92rem; color:var(--nickel); margin:0 0 .7rem}
+.fbacts{display:flex; gap:.5rem; flex-wrap:wrap; margin:0 0 1rem}
+.savebtn{min-height:44px; padding:0 1.1rem; border-radius:5px; font-size:.95rem; font-weight:600;
+  background:var(--brass); color:var(--case-2); border:1px solid var(--brass)}
+.savebtn:disabled{background:var(--case-2); color:var(--faint); border-color:var(--edge)}
+.savedmsg{align-self:center; font-size:.86rem; color:var(--brass)}
+.mygrid{display:grid; grid-template-columns:repeat(2,1fr); gap:.75rem; margin:.4rem 0 1rem}
+.mycard{position:relative; text-align:center}
+.mycard .load{display:block; width:100%; text-align:center}
+.mycard .load svg{display:block; width:100%; height:auto}
+.mycard b{display:block; font-family:"Barlow Condensed",Barlow,sans-serif; font-size:1.25rem;
+  font-weight:600; color:var(--bone); margin-top:.2rem}
+.mycard i{display:block; font-style:normal; font-size:.78rem; letter-spacing:.08em; color:var(--nickel)}
+.myhead{margin-top:1.6rem}
+.mycard .x{display:block; margin:.3rem auto 0; min-width:44px; min-height:40px; padding:0 .8rem;
+  color:var(--faint); font-size:.82rem}
 .idalt{display:flex; flex-wrap:wrap; gap:.4rem; margin:.4rem 0 .9rem}
 .idalt span{border:1px solid var(--edge); border-radius:4px; padding:.3rem .6rem;
   font-family:"Barlow Condensed",Barlow,sans-serif; font-size:1.05rem; color:var(--dim)}
@@ -1321,7 +1336,7 @@ const SECTIONS=[['chords','Chords'],['scales','Scales'],['keys','Keys'],['find',
    on boot. That is true whether the file arrived via a git push, a drag
    onto Netlify, or anything else -- no build step required. The baked
    time below is only a fallback for when the header is missing. */
-const BUILT='2026-12-16T23:16:45Z';
+const BUILT='2026-12-16T23:21:16Z';
 let deployed=null;
 
 function stampText(){
@@ -1348,6 +1363,19 @@ async function readDeployTime(){
 }
 
 const STORE='chordcaddy.songs.v1';
+/* Chords you built and saved on the Frets page. Kept outside S on purpose:
+   Back restores S, and Back should never un-save a chord. */
+const MYSTORE='chordcaddy.mychords.v1';
+const MY={list:[], deleted:{}, justSaved:null};
+function saveMine(){
+  try{ localStorage.setItem(MYSTORE, JSON.stringify({chords:MY.list, deleted:MY.deleted})); }catch(e){}
+}
+function loadMine(){
+  try{
+    const v=JSON.parse(localStorage.getItem(MYSTORE)||'null');
+    if(v&&Array.isArray(v.chords)){ MY.list=v.chords; MY.deleted=v.deleted||{}; }
+  }catch(e){}
+}
 function saveSongs(){
   try{ localStorage.setItem(STORE,
     JSON.stringify({songs:S.songs.list, deleted:S.songs.deleted})); }catch(e){}
@@ -1427,14 +1455,19 @@ async function syncNow(quiet){
     if(!r.ok) throw new Error('read failed ('+r.status+')');
     const remote=await r.json();
     const m=mergeSongs(S.songs.list, remote.songs, S.songs.deleted, remote.deleted);
+    // saved chords merge the same way: newest wins, deletes stick
+    const mc=mergeSongs(MY.list, remote.chords||[], MY.deleted, remote.chordsDeleted||{});
     const changed=JSON.stringify(m.songs)!==JSON.stringify(remote.songs)
-               || JSON.stringify(m.deleted)!==JSON.stringify(remote.deleted||{});
+               || JSON.stringify(m.deleted)!==JSON.stringify(remote.deleted||{})
+               || JSON.stringify(mc.songs)!==JSON.stringify(remote.chords||[])
+               || JSON.stringify(mc.deleted)!==JSON.stringify(remote.chordsDeleted||{});
     S.songs.list=m.songs; S.songs.deleted=m.deleted; saveSongs();
+    MY.list=mc.songs; MY.deleted=mc.deleted; saveMine();
     sync.sha=remote.sha;
     if(changed){
       const w=await fetch(SYNC_URL,{method:'PUT',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({songs:m.songs, deleted:m.deleted, sha:remote.sha})});
+        body:JSON.stringify({songs:m.songs, deleted:m.deleted, chords:mc.songs, chordsDeleted:mc.deleted, sha:remote.sha})});
       if(w.status===409){ sync.state='error'; sync.msg='Someone else saved first. Tap sync again.'; return; }
       if(!w.ok) throw new Error('write failed ('+w.status+')');
       const j=await w.json(); sync.sha=j.sha||sync.sha;
@@ -1740,6 +1773,35 @@ function render(){
   qa('[data-fbase]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
     const f=S.find; f.base=Math.max(1,Math.min(SHAPE_TOP-4,f.base+(+b.dataset.fbase)));
   })));
+  qa('[data-fsave]').forEach(b=>b.addEventListener('click',()=>{
+    const f=S.find, res=nameShape(f.frets);
+    const guess=res.cands[0]?res.cands[0].name:'My chord';
+    let name=null;
+    try{ name=window.prompt('Name this chord', guess); }catch(e){ name=guess; }
+    if(name===null) return;                       // cancelled
+    name=name.trim()||guess;
+    const now=Date.now();
+    const same=MY.list.find(x=>x.frets.join()===f.frets.join());
+    if(same){ same.name=name; same.updated=now; }
+    else MY.list.unshift({id:uid(), name, frets:f.frets.slice(), base:f.base, updated:now});
+    MY.list.sort((a,b)=>(b.updated||0)-(a.updated||0));
+    MY.justSaved=name; saveMine(); render();
+    if(typeof fetch==='function') syncNow(true);
+  }));
+  qa('[data-myload]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
+    const c=MY.list.find(x=>x.id===b.dataset.myload); if(!c) return;
+    S.find.frets=c.frets.slice();
+    const fr=c.frets.filter(x=>x) ; S.find.base=c.base||(fr.length?Math.max(1,Math.min(...fr)):1);
+    stage.scrollTop=0;
+  })));
+  qa('[data-mydel]').forEach(b=>b.addEventListener('click',()=>{
+    const c=MY.list.find(x=>x.id===b.dataset.mydel); if(!c) return;
+    let ok=true; try{ ok=window.confirm('Delete '+c.name+'?'); }catch(e){}
+    if(!ok) return;
+    MY.deleted[c.id]=Date.now(); MY.list=MY.list.filter(x=>x!==c);
+    saveMine(); render();
+    if(typeof fetch==='function') syncNow(true);
+  }));
   qa('[data-gochord]').forEach(b=>b.addEventListener('click',()=>commit(()=>{
     const [r,t]=b.dataset.gochord.split('|');
     Object.assign(S.chords,{root:+r, chord:t, mode:'full', sticky:true, posIdx:0, flat:[3,8,10].includes(+r)});
@@ -2165,6 +2227,27 @@ function shapeDegree(c, p){
   return DEG[d];
 }
 
+function myChordsHTML(){
+  let h=`<h3 class="setname myhead">My chords <span>${MY.list.length?'tap one to load it':'nothing saved yet'}</span></h3>`;
+  if(!MY.list.length)
+    return h+`<p class="note">Build a shape above and tap <b>Save chord</b>. Saved chords stay on this
+              phone and back up to GitHub with your songs.</p>`;
+  h+=`<div class="mygrid">`;
+  for(const c of MY.list){
+    const fr=c.frets.filter(x=>x!==null), pos=fr.filter(x=>x>0);
+    const best=nameShape(c.frets).cands[0];
+    const v={frets:c.frets, maxFret:fr.length?Math.max(...fr):0,
+             lowFret:pos.length?Math.min(...pos):1, barre:null};
+    h+=`<div class="card mycard">
+          <button class="load" data-myload="${c.id}" aria-label="Load ${esc(c.name)}">
+            ${chordSVG(v, best?best.root:-1)}
+            <b>${esc(c.name)}</b><i>${c.frets.map(x=>x===null?'x':x).join(' ')}</i></button>
+          <button class="x" data-mydel="${c.id}" aria-label="Delete ${esc(c.name)}">Delete</button>
+        </div>`;
+  }
+  return h+`</div>`;
+}
+
 function renderShape(){
   const f=S.find, base=f.base, res=nameShape(f.frets);
   const best=res.cands[0];
@@ -2198,6 +2281,10 @@ function renderShape(){
         <button data-fbase="1" aria-label="Move down the neck toward the body"${base>=SHAPE_TOP-4?' disabled':''}>\u25BC</button>
       </div></div>`;
   h+=`<p class="fbread">${f.frets.map(x=>x===null?'x':x).join(' ')}</p>`;
+  const flash=MY.justSaved; MY.justSaved=null;
+  h+=`<div class="fbacts"><button class="savebtn" data-fsave${res.played.length?'':' disabled'}>Save chord</button>
+      <button class="fclear" data-cmd="clear">Clear</button>
+      ${flash?`<span class="savedmsg">Saved “${esc(flash)}”</span>`:''}</div>`;
 
   // ---- the answer ----
   if(!res.played.length){
@@ -2233,7 +2320,7 @@ function renderShape(){
         bass become a different chord, which is why the alternates are worth a look.
         In a song, the bass player gets a vote too.</p>`;
   }
-  h+=`<p><button class="fclear" data-cmd="clear">Clear</button></p>`;
+  h+=myChordsHTML();
   stage.innerHTML=h;
 }
 
@@ -2887,6 +2974,7 @@ srchq.addEventListener('keydown',e=>{
 });
 
 loadSongs();
+loadMine();
 render();
 // pull from GitHub in the background; the app is already usable
 if(typeof fetch==='function'){
